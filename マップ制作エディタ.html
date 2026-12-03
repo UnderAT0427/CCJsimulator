@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>マップ設計エディタ - 3D Tag 3v3</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #090d16;
+      color: #f1f5f9;
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #sidebar {
+      width: 332px;
+      background: #0f172a;
+      border-right: 1px solid rgba(148, 163, 184, 0.2);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+    }
+    h1 { font-size: 17px; color: #7dd3fc; }
+    .sub { font-size: 11.5px; color: #94a3b8; line-height: 1.5; }
+    .section {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+    .tool-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .tool-btn, .sym-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 8px 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      text-align: left;
+    }
+    .tool-btn.active {
+      background: #1d4ed8;
+      border-color: #60a5fa;
+      color: #fff;
+    }
+    .sym-btn.active {
+      background: #0f766e;
+      border-color: #2dd4bf;
+      color: #fff;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #e2e8f0;
+      margin-top: 4px;
+      cursor: pointer;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 5px;
+      line-height: 1.35;
+    }
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      flex-shrink: 0;
+    }
+    .zone-note {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 10.8px;
+      color: #94a3b8;
+      line-height: 1.48;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-top: 4px;
+      color: #cbd5e1;
+    }
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    button.act-btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.act-btn.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+    button.act-btn.auto {
+      background: #0f766e;
+      border-color: #2dd4bf;
+    }
+    button.act-btn.danger {
+      background: #991b1b;
+      border-color: #f87171;
+    }
+    textarea {
+      width: 100%;
+      height: 150px;
+      background: #020617;
+      color: #a5f3fc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 11px;
+      resize: vertical;
+      user-select: text;
+    }
+    #canvas-wrap {
+      flex: 1;
+      position: relative;
+      background: #070b14;
+    }
+    #editor-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+    #hint-bar {
+      position: fixed;
+      right: 14px;
+      bottom: 12px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div>
+      <h1>マップ設計エディタ</h1>
+      <p class="sub">
+        1ブロック＝キャラ横幅の3倍（<code>CHAR_WIDTH * 3</code>）基準。<br />
+        壁はドラッグで直線・45度斜め配置、地点はクリックで配置します。
+      </p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">配置ツール</div>
+      <div class="tool-grid">
+        <button class="tool-btn active" data-tool="solid">
+          <span class="dot" style="background:#94a3b8;"></span>通常壁（直/斜）
+        </button>
+        <button class="tool-btn" data-tool="jump">
+          <span class="dot" style="background:#f59e0b;"></span>ジャンプ壁（直/斜）
+        </button>
+        <button class="tool-btn" data-tool="gen">
+          <span class="dot" style="background:#38bdf8;border-radius:50%;"></span>ハツデンキ
+        </button>
+        <button class="tool-btn" data-tool="express">
+          <span class="dot" style="background:#facc15;border-radius:50%;"></span>トッキュウ発電
+        </button>
+        <button class="tool-btn" data-tool="key">
+          <span class="dot" style="background:#fde047;"></span>キーパワー
+        </button>
+        <button class="tool-btn" data-tool="respawn">
+          <span class="dot" style="background:#34d399;border-radius:50%;"></span>リスポーン地点
+        </button>
+        <button class="tool-btn" data-tool="erase">
+          <span class="dot" style="background:#ef4444;"></span>消しゴム
+        </button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">対称配置モード（原点 0, 0）</div>
+      <div class="tool-grid">
+        <button class="sym-btn active" data-sym="none">対称なし</button>
+        <button class="sym-btn" data-sym="mirrorX">左右対称（X反転）</button>
+        <button class="sym-btn" data-sym="mirrorZ">上下対称（Z反転）</button>
+        <button class="sym-btn" data-sym="point">点対称（180°）</button>
+        <button class="sym-btn" data-sym="quad" style="grid-column: span 2;">上下左右 4方向対称</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">区画ガイド＆初期地点表示</div>
+      <label class="toggle-row">
+        <span>4区画・十字区画ガイドを表示</span>
+        <input type="checkbox" id="toggle-zone-guide" checked />
+      </label>
+      <label class="toggle-row">
+        <span>オニ初期地点を表示</span>
+        <input type="checkbox" id="toggle-oni-spawns" checked />
+      </label>
+      <div class="legend-item">
+        <span class="legend-swatch" style="background:rgba(56,189,248,0.22);border-color:#38bdf8;"></span>
+        <span>細幅十字区画（片側4ブロック幅・上下左右アーム）</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-swatch" style="background:rgba(168,85,247,0.16);border-color:#c084fc;"></span>
+        <span>4つの区画（区画1北西・区画2北東・区画3南西・区画4南東）</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-swatch" style="background:rgba(244,63,94,0.28);border-color:#fb7185;border-radius:50%;"></span>
+        <span>オニ初期地点（中央付近 3箇所・120度配置）</span>
+      </div>
+      <div class="zone-note">
+        <strong>十字区画補足：</strong>中心軸から上下・左右へ各4ブロック幅のスリムな回廊帯です。幅が狭い分、分断や待ち伏せが起きやすく、4区画間の素早い連絡路として機能します。
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">配置数＆自動生成</div>
+      <div class="stat-row"><span>通常壁エッジ</span><strong id="cnt-solid">0</strong></div>
+      <div class="stat-row"><span>ジャンプ壁エッジ</span><strong id="cnt-jump">0</strong></div>
+      <div class="stat-row"><span>ハツデンキ（通常/特急）</span><strong id="cnt-gen">0 / 0</strong></div>
+      <div class="stat-row"><span>キーパワー</span><strong id="cnt-key">0</strong></div>
+      <div class="stat-row"><span>リスポーン地点</span><strong id="cnt-respawn">0</strong></div>
+      <div class="stat-row"><span>グリッド座標</span><strong id="cursor-coord">(0, 0)</strong></div>
+      <div class="btn-row">
+        <button class="act-btn auto" id="auto-place-btn">おまかせ配置</button>
+        <button class="act-btn" id="reset-view-btn">全体表示</button>
+        <button class="act-btn danger" id="clear-all-btn">全消去</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">マップデータ（JSON）</div>
+      <textarea id="json-io" spellcheck="false"></textarea>
+      <div class="btn-row">
+        <button class="act-btn primary" id="export-btn">JSON出力</button>
+        <button class="act-btn" id="copy-btn">コピー</button>
+        <button class="act-btn" id="import-btn">JSON読込</button>
+        <button class="act-btn" id="download-btn">JSON保存</button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="canvas-wrap">
+    <canvas id="editor-canvas"></canvas>
+  </main>
+
+  <div id="hint-bar">
+    左ドラッグ：壁描画（水平/垂直/45度斜め） / 左クリック：配置・削除 ｜ 右ドラッグ または Space+ドラッグ：移動 ｜ ホイール：拡大縮小
+  </div>
+
+  <script>
+    // 3Dゲーム側と同一のスケール定義
+    const PLAYER_RADIUS = 1.16;
+    const CHAR_WIDTH = PLAYER_RADIUS * 2;
+    const WALL_GRID_STEP = CHAR_WIDTH * 3;
+    const BLOCK_SIZE = 2.6;
+    const HALF_GRID = 76;
+    const ARENA_HALF = (HALF_GRID + 0.5) * BLOCK_SIZE;
+    const EXIT_RADIUS = 10.6;
+    const MAX_IDX = Math.floor(ARENA_HALF / WALL_GRID_STEP);
+
+    // 十字区画の半幅（グリッドノード単位: 中心から各4ブロック幅＝計8ブロック幅の細帯）
+    const CROSS_HALF_NODES = 4;
+
+    // オニ初期地点（中央付近 3箇所）
+    const ONI_SPAWN_RADIUS = 26;
+    const ONI_INITIAL_SPAWNS = [0, 1, 2].map((idx) => {
+      const ang = (idx * Math.PI * 2) / 3;
+      const wx = Math.cos(ang) * ONI_SPAWN_RADIUS;
+      const wz = Math.sin(ang) * ONI_SPAWN_RADIUS;
+      return {
+        id: idx + 1,
+        x: wx,
+        z: wz,
+        gx: clampNode(Math.round(wx / WALL_GRID_STEP)),
+        gy: clampNode(Math.round(wz / WALL_GRID_STEP))
+      };
+    });
+
+    const canvas = document.getElementById('editor-canvas');
+    const ctx = canvas.getContext('2d');
+    const jsonArea = document.getElementById('json-io');
+    const toggleZoneGuide = document.getElementById('toggle-zone-guide');
+    const toggleOniSpawns = document.getElementById('toggle-oni-spawns');
+
+    let currentTool = 'solid';
+    let symmetryMode = 'none'; // 'none' | 'mirrorX' | 'mirrorZ' | 'point' | 'quad'
+    let viewScale = 8;
+    let panX = 0;
+    let panY = 0;
+
+    const hEdges = new Map();
+    const vEdges = new Map();
+    const dEdges = new Map();
+    const generators = [];
+    const keyPoints = [];
+    const respawns = [];
+
+    let isPanning = false;
+    let panStartMouse = { x: 0, y: 0 };
+    let panStartOffset = { x: 0, y: 0 };
+    let spaceHeld = false;
+
+    let isDrawingWall = false;
+    let dragStartNode = null;
+    let dragCurrentNode = null;
+    let hoverNode = { gx: 0, gy: 0 };
+
+    function clampNode(v) {
+      return Math.max(-MAX_IDX, Math.min(MAX_IDX, v));
+    }
+
+    function getSymmetricTransforms() {
+      switch (symmetryMode) {
+        case 'mirrorX':
+          return [[1, 1], [-1, 1]];
+        case 'mirrorZ':
+          return [[1, 1], [1, -1]];
+        case 'point':
+          return [[1, 1], [-1, -1]];
+        case 'quad':
+          return [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+        default:
+          return [[1, 1]];
+      }
+    }
+
+    function getSymmetricNodes(node) {
+      const seen = new Set();
+      const result = [];
+      for (const [sx, sy] of getSymmetricTransforms()) {
+        const gx = clampNode(node.gx * sx);
+        const gy = clampNode(node.gy * sy);
+        const key = `${gx}_${gy}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          result.push({ gx, gy });
+        }
+      }
+      return result;
+    }
+
+    function getMinViewScale() {
+      const spanWorld = Math.max(1, MAX_IDX * 2 * WALL_GRID_STEP);
+      const fitW = (canvas.width * 0.88) / spanWorld;
+      const fitH = (canvas.height * 0.88) / spanWorld;
+      return Math.max(0.5, Math.min(fitW, fitH));
+    }
+
+    function fitToScreen() {
+      panX = 0;
+      panY = 0;
+      viewScale = getMinViewScale();
+    }
+
+    function resizeCanvas() {
+      const prevMin = getMinViewScale();
+      const wrap = document.getElementById('canvas-wrap');
+      canvas.width = wrap.clientWidth;
+      canvas.height = wrap.clientHeight;
+      const nextMin = getMinViewScale();
+      if (Math.abs(viewScale - prevMin) < 0.05 || viewScale < nextMin) {
+        viewScale = nextMin;
+      }
+      draw();
+    }
+
+    function worldToScreen(wx, wz) {
+      return {
+        x: canvas.width * 0.5 + panX + wx * viewScale,
+        y: canvas.height * 0.5 + panY + wz * viewScale
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        wx: (sx - canvas.width * 0.5 - panX) / viewScale,
+        wz: (sy - canvas.height * 0.5 - panY) / viewScale
+      };
+    }
+
+    function snapDragEnd(start, cur) {
+      const dx = cur.gx - start.gx;
+      const dy = cur.gy - start.gy;
+      const adx = Math.abs(dx);
+      const ady = Math.abs(dy);
+      if (adx === 0 && ady === 0) return { gx: start.gx, gy: start.gy, dir: 'none' };
+
+      const ratio = adx > 0 && ady > 0 ? Math.min(adx, ady) / Math.max(adx, ady) : 0;
+      if (adx > 0 && ady > 0 && ratio >= 0.65) {
+        const steps = Math.max(adx, ady);
+        const sx = dx >= 0 ? 1 : -1;
+        const sy = dy >= 0 ? 1 : -1;
+        return {
+          gx: clampNode(start.gx + sx * steps),
+          gy: clampNode(start.gy + sy * steps),
+          dir: 'diag'
+        };
+      }
+      if (adx >= ady) {
+        return { gx: clampNode(cur.gx), gy: clampNode(start.gy), dir: 'horiz' };
+      }
+      return { gx: clampNode(start.gx), gy: clampNode(cur.gy), dir: 'vert' };
+    }
+
+    function makeDiagKey(x1, y1, x2, y2) {
+      if (x1 < x2 || (x1 === x2 && y1 < y2)) {
+        return `${x1}_${y1}_${x2}_${y2}`;
+      }
+      return `${x2}_${y2}_${x1}_${y1}`;
+    }
+
+    function setSingleLineEdges(n1, n2, mode) {
+      const snapped = snapDragEnd(n1, n2);
+      if (snapped.dir === 'none') return;
+
+      if (snapped.dir === 'horiz') {
+        const gy = clampNode(n1.gy);
+        const startX = Math.min(n1.gx, snapped.gx);
+        const endX = Math.max(n1.gx, snapped.gx);
+        for (let gx = startX; gx < endX; gx++) {
+          if (gx < -MAX_IDX || gx >= MAX_IDX) continue;
+          const key = `${gy}_${gx}`;
+          if (mode === 'erase') hEdges.delete(key);
+          else hEdges.set(key, mode);
+        }
+      } else if (snapped.dir === 'vert') {
+        const gx = clampNode(n1.gx);
+        const startY = Math.min(n1.gy, snapped.gy);
+        const endY = Math.max(n1.gy, snapped.gy);
+        for (let gy = startY; gy < endY; gy++) {
+          if (gy < -MAX_IDX || gy >= MAX_IDX) continue;
+          const key = `${gx}_${gy}`;
+          if (mode === 'erase') vEdges.delete(key);
+          else vEdges.set(key, mode);
+        }
+      } else if (snapped.dir === 'diag') {
+        const steps = Math.abs(snapped.gx - n1.gx);
+        const sx = snapped.gx >= n1.gx ? 1 : -1;
+        const sy = snapped.gy >= n1.gy ? 1 : -1;
+        for (let i = 0; i < steps; i++) {
+          const x1 = clampNode(n1.gx + i * sx);
+          const y1 = clampNode(n1.gy + i * sy);
+          const x2 = clampNode(n1.gx + (i + 1) * sx);
+          const y2 = clampNode(n1.gy + (i + 1) * sy);
+          const key = makeDiagKey(x1, y1, x2, y2);
+          if (mode === 'erase') dEdges.delete(key);
+          else dEdges.set(key, mode);
+        }
+      }
+    }
+
+    function setLineEdgesSymmetric(n1, n2, mode) {
+      for (const [sx, sy] of getSymmetricTransforms()) {
+        setSingleLineEdges(
+          { gx: clampNode(n1.gx * sx), gy: clampNode(n1.gy * sy) },
+          { gx: clampNode(n2.gx * sx), gy: clampNode(n2.gy * sy) },
+          mode
+        );
+      }
+    }
+
+    function placeSinglePointTool(node) {
+      const gx = clampNode(node.gx);
+      const gy = clampNode(node.gy);
+
+      if (currentTool === 'erase') {
+        const gIdx = generators.findIndex(g => g.gx === gx && g.gy === gy);
+        if (gIdx !== -1) { generators.splice(gIdx, 1); return; }
+        const kIdx = keyPoints.findIndex(k => k.gx === gx && k.gy === gy);
+        if (kIdx !== -1) { keyPoints.splice(kIdx, 1); return; }
+        const rIdx = respawns.findIndex(r => r.gx === gx && r.gy === gy);
+        if (rIdx !== -1) { respawns.splice(rIdx, 1); return; }
+
+        hEdges.delete(`${gy}_${gx}`);
+        hEdges.delete(`${gy}_${gx - 1}`);
+        vEdges.delete(`${gx}_${gy}`);
+        vEdges.delete(`${gx}_${gy - 1}`);
+        for (const key of [...dEdges.keys()]) {
+          const [x1, y1, x2, y2] = key.split('_').map(Number);
+          if ((x1 === gx && y1 === gy) || (x2 === gx && y2 === gy)) {
+            dEdges.delete(key);
+          }
+        }
+        return;
+      }
+
+      if (currentTool === 'gen' || currentTool === 'express') {
+        const isExpress = currentTool === 'express';
+        const existing = generators.find(g => g.gx === gx && g.gy === gy);
+        if (existing) {
+          existing.isExpress = isExpress;
+        } else {
+          generators.push({ gx, gy, isExpress });
+        }
+        return;
+      }
+
+      if (currentTool === 'key') {
+        const exists = keyPoints.some(k => k.gx === gx && k.gy === gy);
+        if (!exists) keyPoints.push({ gx, gy });
+        return;
+      }
+
+      if (currentTool === 'respawn') {
+        const exists = respawns.some(r => r.gx === gx && r.gy === gy);
+        if (!exists) respawns.push({ gx, gy });
+      }
+    }
+
+    function placePointToolSymmetric(node) {
+      for (const symNode of getSymmetricNodes(node)) {
+        placeSinglePointTool(symNode);
+      }
+    }
+
+    function isSafeNodeForPlacement(gx, gy, minExitDistWorld = EXIT_RADIUS + CHAR_WIDTH * 2.5, minOniDistWorld = CHAR_WIDTH * 4.5) {
+      if (Math.abs(gx) >= MAX_IDX || Math.abs(gy) >= MAX_IDX) return false;
+      const wx = gx * WALL_GRID_STEP;
+      const wz = gy * WALL_GRID_STEP;
+
+      if (Math.hypot(wx, wz) < minExitDistWorld) return false;
+
+      for (const os of ONI_INITIAL_SPAWNS) {
+        if (Math.hypot(wx - os.x, wz - os.z) < minOniDistWorld) return false;
+      }
+
+      return true;
+    }
+
+    function isNodeOccupied(gx, gy) {
+      if (generators.some(g => g.gx === gx && g.gy === gy)) return true;
+      if (keyPoints.some(k => k.gx === gx && k.gy === gy)) return true;
+      if (respawns.some(r => r.gx === gx && r.gy === gy)) return true;
+      return false;
+    }
+
+    function runAutoPlacement() {
+      hEdges.clear();
+      vEdges.clear();
+      dEdges.clear();
+      generators.length = 0;
+      keyPoints.length = 0;
+      respawns.length = 0;
+
+      setSingleLineEdges({ gx: -MAX_IDX, gy: -MAX_IDX }, { gx: MAX_IDX, gy: -MAX_IDX }, 'solid');
+      setSingleLineEdges({ gx: MAX_IDX, gy: -MAX_IDX }, { gx: MAX_IDX, gy: MAX_IDX }, 'solid');
+      setSingleLineEdges({ gx: MAX_IDX, gy: MAX_IDX }, { gx: -MAX_IDX, gy: MAX_IDX }, 'solid');
+      setSingleLineEdges({ gx: -MAX_IDX, gy: MAX_IDX }, { gx: -MAX_IDX, gy: -MAX_IDX }, 'solid');
+
+      const span = Math.max(6, MAX_IDX - 4);
+      const randCoord = () => {
+        let v = Math.floor((Math.random() * 2 - 1) * span);
+        if (Math.abs(v) < 3) v = v < 0 ? -3 : 3;
+        return clampNode(v);
+      };
+
+      const wallSegments = 26;
+      for (let i = 0; i < wallSegments; i++) {
+        const x1 = randCoord();
+        const y1 = randCoord();
+        const len = 2 + Math.floor(Math.random() * 3);
+        const dirType = Math.random();
+        let x2 = x1;
+        let y2 = y1;
+
+        if (dirType < 0.36) {
+          x2 = clampNode(x1 + (Math.random() < 0.5 ? -len : len));
+        } else if (dirType < 0.72) {
+          y2 = clampNode(y1 + (Math.random() < 0.5 ? -len : len));
+        } else {
+          const sx = Math.random() < 0.5 ? -1 : 1;
+          const sy = Math.random() < 0.5 ? -1 : 1;
+          x2 = clampNode(x1 + sx * len);
+          y2 = clampNode(y1 + sy * len);
+        }
+
+        const mode = Math.random() < 0.34 ? 'jump' : 'solid';
+        const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
+        let ok = steps >= 2;
+        if (ok) {
+          for (let s = 0; s <= steps; s++) {
+            const px = Math.round(x1 + ((x2 - x1) * s) / steps);
+            const py = Math.round(y1 + ((y2 - y1) * s) / steps);
+            if (!isSafeNodeForPlacement(px, py, EXIT_RADIUS + CHAR_WIDTH * 2.2, CHAR_WIDTH * 3.8)) {
+              ok = false;
+              break;
+            }
+          }
+        }
+        if (ok) {
+          setSingleLineEdges({ gx: x1, gy: y1 }, { gx: x2, gy: y2 }, mode);
+        }
+      }
+
+      const pickSafeNode = (minDistFromOthers = 4) => {
+        for (let attempt = 0; attempt < 250; attempt++) {
+          const gx = clampNode(Math.floor((Math.random() * 2 - 1) * (MAX_IDX - 3)));
+          const gy = clampNode(Math.floor((Math.random() * 2 - 1) * (MAX_IDX - 3)));
+          if (!isSafeNodeForPlacement(gx, gy)) continue;
+          if (isNodeOccupied(gx, gy)) continue;
+
+          const tooClose = generators.some(g => Math.hypot(g.gx - gx, g.gy - gy) < minDistFromOthers);
+          if (!tooClose) return { gx, gy };
+        }
+        return null;
+      };
+
+      const totalGens = 9;
+      const expressCount = 2;
+      for (let i = 0; i < totalGens; i++) {
+        const spot = pickSafeNode(5);
+        if (spot) {
+          generators.push({
+            gx: spot.gx,
+            gy: spot.gy,
+            isExpress: i < expressCount
+          });
+        }
+      }
+
+      for (let i = 0; i < 18; i++) {
+        for (let attempt = 0; attempt < 150; attempt++) {
+          const gx = clampNode(Math.floor((Math.random() * 2 - 1) * (MAX_IDX - 2)));
+          const gy = clampNode(Math.floor((Math.random() * 2 - 1) * (MAX_IDX - 2)));
+          if (!isSafeNodeForPlacement(gx, gy, EXIT_RADIUS + CHAR_WIDTH * 2.0, CHAR_WIDTH * 3.2)) continue;
+          if (isNodeOccupied(gx, gy)) continue;
+          const dupKey = keyPoints.some(k => Math.hypot(k.gx - gx, k.gy - gy) < 2);
+          if (dupKey) continue;
+          keyPoints.push({ gx, gy });
+          break;
+        }
+      }
+
+      const respawnCandidates = [
+        { gx: -MAX_IDX + 3, gy: -MAX_IDX + 3 },
+        { gx:  MAX_IDX - 3, gy: -MAX_IDX + 3 },
+        { gx: -MAX_IDX + 3, gy:  MAX_IDX - 3 },
+        { gx:  MAX_IDX - 3, gy:  MAX_IDX - 3 },
+        { gx: 0,            gy: -MAX_IDX + 3 },
+        { gx: 0,            gy:  MAX_IDX - 3 },
+        { gx: -MAX_IDX + 3, gy: 0 },
+        { gx:  MAX_IDX - 3, gy: 0 }
+      ];
+
+      for (const c of respawnCandidates) {
+        let chosen = { gx: clampNode(c.gx), gy: clampNode(c.gy) };
+        for (let r = 0; r <= 4; r++) {
+          const testGx = clampNode(chosen.gx + (r === 0 ? 0 : Math.floor((Math.random() * 2 - 1) * r)));
+          const testGy = clampNode(chosen.gy + (r === 0 ? 0 : Math.floor((Math.random() * 2 - 1) * r)));
+          if (isSafeNodeForPlacement(testGx, testGy, EXIT_RADIUS + CHAR_WIDTH * 3.0, CHAR_WIDTH * 6.5) && !isNodeOccupied(testGx, testGy)) {
+            chosen = { gx: testGx, gy: testGy };
+            break;
+          }
+        }
+        if (isSafeNodeForPlacement(chosen.gx, chosen.gy, EXIT_RADIUS + CHAR_WIDTH * 2.5, CHAR_WIDTH * 5.0) && !isNodeOccupied(chosen.gx, chosen.gy)) {
+          respawns.push(chosen);
+        }
+      }
+
+      updateStats();
+      exportJsonData();
+      draw();
+    }
+
+    function updateStats() {
+      let solidCnt = 0;
+      let jumpCnt = 0;
+      for (const v of hEdges.values()) v === 'jump' ? jumpCnt++ : solidCnt++;
+      for (const v of vEdges.values()) v === 'jump' ? jumpCnt++ : solidCnt++;
+      for (const v of dEdges.values()) v === 'jump' ? jumpCnt++ : solidCnt++;
+
+      const normalGen = generators.filter(g => !g.isExpress).length;
+      const expressGen = generators.filter(g => g.isExpress).length;
+
+      document.getElementById('cnt-solid').textContent = String(solidCnt);
+      document.getElementById('cnt-jump').textContent = String(jumpCnt);
+      document.getElementById('cnt-gen').textContent = `${normalGen} / ${expressGen}`;
+      document.getElementById('cnt-key').textContent = String(keyPoints.length);
+      document.getElementById('cnt-respawn').textContent = String(respawns.length);
+      document.getElementById('cursor-coord').textContent = `(${hoverNode.gx}, ${hoverNode.gy})`;
+    }
+
+    function exportJsonData() {
+      const data = {
+        meta: {
+          unitBlockWorldLen: WALL_GRID_STEP,
+          charWidth: CHAR_WIDTH,
+          maxIndex: MAX_IDX,
+          arenaHalf: ARENA_HALF,
+          crossHalfNodes: CROSS_HALF_NODES,
+          respawnRule: 'furthest_from_oni_and_safe_zone'
+        },
+        hEdges: Array.from(hEdges.entries()).map(([key, type]) => {
+          const [gy, gx] = key.split('_').map(Number);
+          return { gx, gy, type };
+        }),
+        vEdges: Array.from(vEdges.entries()).map(([key, type]) => {
+          const [gx, gy] = key.split('_').map(Number);
+          return { gx, gy, type };
+        }),
+        dEdges: Array.from(dEdges.entries()).map(([key, type]) => {
+          const [x1, y1, x2, y2] = key.split('_').map(Number);
+          return { x1, y1, x2, y2, type };
+        }),
+        generators: generators.map(g => ({
+          gx: g.gx,
+          gy: g.gy,
+          x: Number((g.gx * WALL_GRID_STEP).toFixed(3)),
+          z: Number((g.gy * WALL_GRID_STEP).toFixed(3)),
+          isExpress: g.isExpress
+        })),
+        keyPickups: keyPoints.map(k => ({
+          gx: k.gx,
+          gy: k.gy,
+          x: Number((k.gx * WALL_GRID_STEP).toFixed(3)),
+          z: Number((k.gy * WALL_GRID_STEP).toFixed(3))
+        })),
+        respawns: respawns.map(r => ({
+          gx: r.gx,
+          gy: r.gy,
+          x: Number((r.gx * WALL_GRID_STEP).toFixed(3)),
+          z: Number((r.gy * WALL_GRID_STEP).toFixed(3))
+        }))
+      };
+      jsonArea.value = JSON.stringify(data, null, 2);
+      return data;
+    }
+
+    function importJsonData() {
+      try {
+        const parsed = JSON.parse(jsonArea.value);
+        hEdges.clear();
+        vEdges.clear();
+        dEdges.clear();
+        generators.length = 0;
+        keyPoints.length = 0;
+        respawns.length = 0;
+
+        if (Array.isArray(parsed.hEdges)) {
+          for (const item of parsed.hEdges) {
+            hEdges.set(`${item.gy}_${item.gx}`, item.type === 'jump' ? 'jump' : 'solid');
+          }
+        }
+        if (Array.isArray(parsed.vEdges)) {
+          for (const item of parsed.vEdges) {
+            vEdges.set(`${item.gx}_${item.gy}`, item.type === 'jump' ? 'jump' : 'solid');
+          }
+        }
+        if (Array.isArray(parsed.dEdges)) {
+          for (const item of parsed.dEdges) {
+            const key = makeDiagKey(item.x1, item.y1, item.x2, item.y2);
+            dEdges.set(key, item.type === 'jump' ? 'jump' : 'solid');
+          }
+        }
+        if (Array.isArray(parsed.generators)) {
+          for (const g of parsed.generators) {
+            const gx = Number.isInteger(g.gx) ? g.gx : Math.round((g.x || 0) / WALL_GRID_STEP);
+            const gy = Number.isInteger(g.gy) ? g.gy : Math.round((g.z || 0) / WALL_GRID_STEP);
+            generators.push({ gx: clampNode(gx), gy: clampNode(gy), isExpress: Boolean(g.isExpress) });
+          }
+        }
+        if (Array.isArray(parsed.keyPickups)) {
+          for (const k of parsed.keyPickups) {
+            const gx = Number.isInteger(k.gx) ? k.gx : Math.round((k.x || 0) / WALL_GRID_STEP);
+            const gy = Number.isInteger(k.gy) ? k.gy : Math.round((k.z || 0) / WALL_GRID_STEP);
+            keyPoints.push({ gx: clampNode(gx), gy: clampNode(gy) });
+          }
+        }
+        if (Array.isArray(parsed.respawns)) {
+          for (const r of parsed.respawns) {
+            const gx = Number.isInteger(r.gx) ? r.gx : Math.round((r.x || 0) / WALL_GRID_STEP);
+            const gy = Number.isInteger(r.gy) ? r.gy : Math.round((r.z || 0) / WALL_GRID_STEP);
+            respawns.push({ gx: clampNode(gx), gy: clampNode(gy) });
+          }
+        }
+        updateStats();
+        draw();
+      } catch (err) {
+        alert('JSONの読み込みに失敗しました: ' + err.message);
+      }
+    }
+
+    function drawZoneGuides(boundWorld) {
+      const c = CROSS_HALF_NODES * WALL_GRID_STEP;
+
+      const quadrants = [
+        { label: '4区画: 北西', x1: -boundWorld, y1: -boundWorld, x2: -c, y2: -c },
+        { label: '4区画: 北東', x1: c,           y1: -boundWorld, x2: boundWorld, y2: -c },
+        { label: '4区画: 南西', x1: -boundWorld, y1: c,           x2: -c, y2: boundWorld },
+        { label: '4区画: 南東', x1: c,           y1: c,           x2: boundWorld, y2: boundWorld }
+      ];
+
+      for (const q of quadrants) {
+        const pA = worldToScreen(q.x1, q.y1);
+        const pB = worldToScreen(q.x2, q.y2);
+        const w = pB.x - pA.x;
+        const h = pB.y - pA.y;
+        if (w <= 0 || h <= 0) continue;
+
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
+        ctx.fillRect(pA.x, pA.y, w, h);
+
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([7, 5]);
+        ctx.strokeRect(pA.x, pA.y, w, h);
+        ctx.setLineDash([]);
+
+        if (viewScale >= 2.0) {
+          ctx.fillStyle = 'rgba(216, 180, 254, 0.75)';
+          ctx.font = 'bold 12px "Segoe UI", sans-serif';
+          ctx.fillText(q.label, pA.x + 8, pA.y + 18);
+        }
+      }
+
+      const crossArms = [
+        { label: '細十字: 北', x1: -c, y1: -boundWorld, x2: c, y2: -c, fill: 'rgba(56, 189, 248, 0.12)' },
+        { label: '細十字: 南', x1: -c, y1: c,           x2: c, y2: boundWorld, fill: 'rgba(56, 189, 248, 0.12)' },
+        { label: '細十字: 西', x1: -boundWorld, y1: -c, x2: -c, y2: c, fill: 'rgba(14, 165, 233, 0.12)' },
+        { label: '細十字: 東', x1: c,           y1: -c, x2: boundWorld, y2: c, fill: 'rgba(14, 165, 233, 0.12)' },
+        { label: '交差',       x1: -c, y1: -c,          x2: c, y2: c, fill: 'rgba(125, 211, 252, 0.15)' }
+      ];
+
+      for (const arm of crossArms) {
+        const pA = worldToScreen(arm.x1, arm.y1);
+        const pB = worldToScreen(arm.x2, arm.y2);
+        const w = pB.x - pA.x;
+        const h = pB.y - pA.y;
+        if (w <= 0 || h <= 0) continue;
+
+        ctx.fillStyle = arm.fill;
+        ctx.fillRect(pA.x, pA.y, w, h);
+
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(pA.x, pA.y, w, h);
+        ctx.setLineDash([]);
+
+        if (viewScale >= 2.2) {
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.88)';
+          ctx.font = 'bold 11px "Segoe UI", sans-serif';
+          ctx.fillText(arm.label, pA.x + 5, pA.y + 15);
+        }
+      }
+
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.36)';
+      ctx.lineWidth = 1.2;
+      const axX1 = worldToScreen(-boundWorld, 0);
+      const axX2 = worldToScreen(boundWorld, 0);
+      ctx.beginPath();
+      ctx.moveTo(axX1.x, axX1.y);
+      ctx.lineTo(axX2.x, axX2.y);
+      ctx.stroke();
+
+      const axZ1 = worldToScreen(0, -boundWorld);
+      const axZ2 = worldToScreen(0, boundWorld);
+      ctx.beginPath();
+      ctx.moveTo(axZ1.x, axZ1.y);
+      ctx.lineTo(axZ2.x, axZ2.y);
+      ctx.stroke();
+    }
+
+    function drawOniInitialSpawns() {
+      if (!toggleOniSpawns.checked) return;
+
+      for (const os of ONI_INITIAL_SPAWNS) {
+        const p = worldToScreen(os.x, os.z);
+        const rad = Math.max(6, viewScale * CHAR_WIDTH * 1.15);
+
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffe4e6';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 4, p.y);
+        ctx.lineTo(p.x + 4, p.y);
+        ctx.moveTo(p.x, p.y - 4);
+        ctx.lineTo(p.x, p.y + 4);
+        ctx.stroke();
+
+        if (viewScale >= 1.8) {
+          ctx.fillStyle = '#fda4af';
+          ctx.font = 'bold 11px "Segoe UI", sans-serif';
+          ctx.fillText(`オニ初期${os.id}`, p.x + rad + 4, p.y + 4);
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const boundWorld = MAX_IDX * WALL_GRID_STEP;
+      const topLeft = worldToScreen(-boundWorld, -boundWorld);
+      const botRight = worldToScreen(boundWorld, boundWorld);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(topLeft.x, topLeft.y, botRight.x - topLeft.x, botRight.y - topLeft.y);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let i = -MAX_IDX; i <= MAX_IDX; i++) {
+        const posW = i * WALL_GRID_STEP;
+        const p1 = worldToScreen(posW, -boundWorld);
+        const p2 = worldToScreen(posW, boundWorld);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        const q1 = worldToScreen(-boundWorld, posW);
+        const q2 = worldToScreen(boundWorld, posW);
+        ctx.beginPath();
+        ctx.moveTo(q1.x, q1.y);
+        ctx.lineTo(q2.x, q2.y);
+        ctx.stroke();
+      }
+
+      if (toggleZoneGuide.checked) {
+        drawZoneGuides(boundWorld);
+      }
+
+      const centerSc = worldToScreen(0, 0);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(centerSc.x, centerSc.y, EXIT_RADIUS * viewScale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      drawOniInitialSpawns();
+
+      const wallWidth = Math.max(2.5, viewScale * 0.22);
+
+      for (const [key, type] of hEdges.entries()) {
+        const [gy, gx] = key.split('_').map(Number);
+        const a = worldToScreen(gx * WALL_GRID_STEP, gy * WALL_GRID_STEP);
+        const b = worldToScreen((gx + 1) * WALL_GRID_STEP, gy * WALL_GRID_STEP);
+        ctx.strokeStyle = type === 'jump' ? '#f59e0b' : '#94a3b8';
+        ctx.lineWidth = wallWidth;
+        ctx.lineCap = 'square';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      for (const [key, type] of vEdges.entries()) {
+        const [gx, gy] = key.split('_').map(Number);
+        const a = worldToScreen(gx * WALL_GRID_STEP, gy * WALL_GRID_STEP);
+        const b = worldToScreen(gx * WALL_GRID_STEP, (gy + 1) * WALL_GRID_STEP);
+        ctx.strokeStyle = type === 'jump' ? '#f59e0b' : '#94a3b8';
+        ctx.lineWidth = wallWidth;
+        ctx.lineCap = 'square';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      for (const [key, type] of dEdges.entries()) {
+        const [x1, y1, x2, y2] = key.split('_').map(Number);
+        const a = worldToScreen(x1 * WALL_GRID_STEP, y1 * WALL_GRID_STEP);
+        const b = worldToScreen(x2 * WALL_GRID_STEP, y2 * WALL_GRID_STEP);
+        ctx.strokeStyle = type === 'jump' ? '#fbbf24' : '#cbd5e1';
+        ctx.lineWidth = wallWidth;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      // ドラッグ中プレビュー（対称配置にも対応）
+      if (isDrawingWall && dragStartNode && dragCurrentNode) {
+        const snapped = snapDragEnd(dragStartNode, dragCurrentNode);
+        ctx.strokeStyle = currentTool === 'erase' ? '#ef4444' : (currentTool === 'jump' ? '#fde047' : '#38bdf8');
+        ctx.lineWidth = Math.max(2.5, viewScale * 0.24);
+        ctx.setLineDash([6, 4]);
+        for (const [sx, sy] of getSymmetricTransforms()) {
+          const a = worldToScreen(clampNode(dragStartNode.gx * sx) * WALL_GRID_STEP, clampNode(dragStartNode.gy * sy) * WALL_GRID_STEP);
+          const b = worldToScreen(clampNode(snapped.gx * sx) * WALL_GRID_STEP, clampNode(snapped.gy * sy) * WALL_GRID_STEP);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+
+      for (const r of respawns) {
+        const p = worldToScreen(r.gx * WALL_GRID_STEP, r.gy * WALL_GRID_STEP);
+        const rad = Math.max(5, viewScale * 0.36);
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.28)';
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      for (const k of keyPoints) {
+        const p = worldToScreen(k.gx * WALL_GRID_STEP, k.gy * WALL_GRID_STEP);
+        const r = Math.max(3.5, viewScale * 0.24);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - r);
+        ctx.lineTo(p.x + r, p.y);
+        ctx.lineTo(p.x, p.y + r);
+        ctx.lineTo(p.x - r, p.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      for (const g of generators) {
+        const p = worldToScreen(g.gx * WALL_GRID_STEP, g.gy * WALL_GRID_STEP);
+        const r = Math.max(6, viewScale * 0.55);
+        ctx.fillStyle = g.isExpress ? 'rgba(250, 204, 21, 0.35)' : 'rgba(56, 189, 248, 0.32)';
+        ctx.strokeStyle = g.isExpress ? '#facc15' : '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // ホバーノード表示（対称ミラーカーソルも同時表示）
+      const symHoverNodes = getSymmetricNodes(hoverNode);
+      symHoverNodes.forEach((sn, idx) => {
+        const hp = worldToScreen(sn.gx * WALL_GRID_STEP, sn.gy * WALL_GRID_STEP);
+        ctx.strokeStyle = idx === 0 ? '#ffffff' : 'rgba(45, 212, 191, 0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(hp.x, hp.y, idx === 0 ? 4.5 : 3.8, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+    }
+
+    toggleZoneGuide.addEventListener('change', draw);
+    toggleOniSpawns.addEventListener('change', draw);
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTool = btn.dataset.tool;
+      });
+    });
+
+    document.querySelectorAll('.sym-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.sym-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        symmetryMode = btn.dataset.sym;
+        draw();
+      });
+    });
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    canvas.addEventListener('mousedown', e => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (e.button === 1 || e.button === 2 || spaceHeld) {
+        isPanning = true;
+        panStartMouse = { x: sx, y: sy };
+        panStartOffset = { x: panX, y: panY };
+        return;
+      }
+
+      if (e.button === 0) {
+        const w = screenToWorld(sx, sy);
+        const gx = clampNode(Math.round(w.wx / WALL_GRID_STEP));
+        const gy = clampNode(Math.round(w.wz / WALL_GRID_STEP));
+        hoverNode = { gx, gy };
+
+        if (currentTool === 'solid' || currentTool === 'jump' || currentTool === 'erase') {
+          isDrawingWall = true;
+          dragStartNode = { gx, gy };
+          dragCurrentNode = { gx, gy };
+        } else {
+          placePointToolSymmetric({ gx, gy });
+          updateStats();
+          draw();
+        }
+      }
+    });
+
+    canvas.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (isPanning) {
+        panX = panStartOffset.x + (sx - panStartMouse.x);
+        panY = panStartOffset.y + (sy - panStartMouse.y);
+        draw();
+        return;
+      }
+
+      const w = screenToWorld(sx, sy);
+      hoverNode = {
+        gx: clampNode(Math.round(w.wx / WALL_GRID_STEP)),
+        gy: clampNode(Math.round(w.wz / WALL_GRID_STEP))
+      };
+
+      if (isDrawingWall) {
+        dragCurrentNode = { ...hoverNode };
+      }
+      updateStats();
+      draw();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isPanning) {
+        isPanning = false;
+      }
+      if (isDrawingWall) {
+        if (dragStartNode && dragCurrentNode) {
+          const snapped = snapDragEnd(dragStartNode, dragCurrentNode);
+          if (snapped.dir === 'none') {
+            if (currentTool === 'erase') {
+              placePointToolSymmetric(dragStartNode);
+            }
+          } else {
+            setLineEdgesSymmetric(dragStartNode, dragCurrentNode, currentTool);
+          }
+        }
+        isDrawingWall = false;
+        dragStartNode = null;
+        dragCurrentNode = null;
+        updateStats();
+        draw();
+      }
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const minScale = getMinViewScale();
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      viewScale = Math.max(minScale, Math.min(40, viewScale * factor));
+      draw();
+    }, { passive: false });
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space') spaceHeld = true;
+    });
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space') spaceHeld = false;
+    });
+
+    document.getElementById('auto-place-btn').addEventListener('click', runAutoPlacement);
+
+    document.getElementById('reset-view-btn').addEventListener('click', () => {
+      fitToScreen();
+      draw();
+    });
+
+    document.getElementById('clear-all-btn').addEventListener('click', () => {
+      hEdges.clear();
+      vEdges.clear();
+      dEdges.clear();
+      generators.length = 0;
+      keyPoints.length = 0;
+      respawns.length = 0;
+      updateStats();
+      draw();
+    });
+
+    document.getElementById('export-btn').addEventListener('click', exportJsonData);
+    document.getElementById('copy-btn').addEventListener('click', () => {
+      exportJsonData();
+      navigator.clipboard?.writeText(jsonArea.value);
+    });
+    document.getElementById('import-btn').addEventListener('click', importJsonData);
+    document.getElementById('download-btn').addEventListener('click', () => {
+      exportJsonData();
+      const blob = new Blob([jsonArea.value], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'map-layout.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    updateStats();
+    exportJsonData();
+    const initWrap = document.getElementById('canvas-wrap');
+    canvas.width = initWrap.clientWidth || window.innerWidth - 332;
+    canvas.height = initWrap.clientHeight || window.innerHeight;
+    fitToScreen();
+    draw();
+  </script>
+</body>
+</html>
